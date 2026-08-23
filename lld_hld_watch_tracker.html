@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLD / HLD Watch Tracker</title>
+<style>
+  :root{
+    --bg:#11151B;
+    --panel:#171C24;
+    --panel-2:#1D2430;
+    --line:#2A3140;
+    --line-soft:#232A36;
+    --text:#E7EAEE;
+    --text-dim:#9AA5B4;
+    --text-faint:#616C7C;
+    --signal:#E8A33D;
+    --signal-dim:#4A3B1F;
+    --ok:#4FB286;
+    --ok-dim:#1E3A30;
+    --pattern:#7FA8E0;
+    --concurrency:#E0708A;
+    --lld:#7FA8E0;
+    --hld:#C79AE0;
+    --mock:#E8A33D;
+    --font-head:'Space Grotesk',system-ui,sans-serif;
+    --font-body:'Inter',system-ui,sans-serif;
+    --font-mono:'JetBrains Mono',monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    padding:0 0 4rem;
+  }
+  a{color:inherit;}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 24px;}
+
+  header{
+    border-bottom:1px solid var(--line);
+    padding:36px 0 28px;
+    background:
+      linear-gradient(180deg, rgba(232,163,61,0.06), transparent 70%);
+  }
+  .eyebrow{
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--signal);
+    margin:0 0 10px;
+  }
+  h1{
+    font-family:var(--font-head);
+    font-size:32px;
+    font-weight:600;
+    margin:0 0 8px;
+    letter-spacing:-0.01em;
+  }
+  .sub{
+    color:var(--text-dim);
+    font-size:14.5px;
+    max-width:620px;
+    line-height:1.55;
+    margin:0 0 26px;
+  }
+
+  .stats{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:1px;
+    background:var(--line);
+    border:1px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .stat{
+    background:var(--panel);
+    padding:16px 18px;
+  }
+  .stat .label{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--text-faint);
+    font-family:var(--font-mono);
+    margin-bottom:6px;
+  }
+  .stat .value{
+    font-family:var(--font-mono);
+    font-size:22px;
+    font-weight:500;
+    color:var(--text);
+  }
+  .stat .value.signal{color:var(--signal);}
+  .stat .value.ok{color:var(--ok);}
+
+  .barwrap{
+    margin-top:18px;
+    height:8px;
+    background:var(--panel-2);
+    border-radius:4px;
+    overflow:hidden;
+    border:1px solid var(--line);
+  }
+  .barfill{
+    height:100%;
+    background:linear-gradient(90deg, var(--signal), var(--ok));
+    width:0%;
+    transition:width .3s ease;
+  }
+
+  .controls{
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:rgba(17,21,27,0.94);
+    backdrop-filter:blur(6px);
+    border-bottom:1px solid var(--line);
+    padding:14px 0;
+  }
+  .controls-row{
+    display:flex;
+    gap:10px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+  .search{
+    flex:1;
+    min-width:180px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:9px 12px;
+    color:var(--text);
+    font-family:var(--font-body);
+    font-size:14px;
+  }
+  .search::placeholder{color:var(--text-faint);}
+  .search:focus{outline:none;border-color:var(--signal);}
+
+  .tab{
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    padding:8px 13px;
+    border-radius:7px;
+    border:1px solid var(--line);
+    background:var(--panel);
+    color:var(--text-dim);
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .tab:hover{border-color:var(--line-soft);color:var(--text);}
+  .tab.active{
+    background:var(--signal-dim);
+    border-color:var(--signal);
+    color:var(--signal);
+  }
+
+  .filter-only-unwatched{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    color:var(--text-dim);
+    cursor:pointer;
+    padding:8px 12px;
+    border:1px solid var(--line);
+    border-radius:7px;
+    background:var(--panel);
+  }
+  .filter-only-unwatched input{accent-color:var(--signal);}
+
+  main{padding-top:26px;}
+
+  .week-heading{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    margin:36px 0 14px;
+  }
+  .week-heading:first-child{margin-top:0;}
+  .week-heading h2{
+    font-family:var(--font-head);
+    font-size:18px;
+    font-weight:600;
+    margin:0;
+  }
+  .week-heading .wsub{
+    font-size:12.5px;
+    color:var(--text-faint);
+    font-family:var(--font-mono);
+  }
+  .week-heading .wcount{
+    margin-left:auto;
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text-faint);
+  }
+
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+    gap:12px;
+  }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:16px 16px 14px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    transition:border-color .15s ease;
+  }
+  .card.watched{border-color:var(--ok-dim);background:#151C19;}
+
+  .card-top{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+  }
+  .badge{
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:0.06em;
+    padding:3px 7px;
+    border-radius:4px;
+    white-space:nowrap;
+  }
+  .badge.pattern{background:rgba(127,168,224,0.14);color:var(--pattern);}
+  .badge.concurrency{background:rgba(224,112,138,0.14);color:var(--concurrency);}
+  .badge.lld{background:rgba(127,168,224,0.14);color:var(--lld);}
+  .badge.hld{background:rgba(199,154,224,0.14);color:var(--hld);}
+  .badge.mock{background:rgba(232,163,61,0.14);color:var(--mock);}
+
+  .title{
+    font-size:15px;
+    font-weight:500;
+    line-height:1.35;
+    color:var(--text);
+  }
+  .note{
+    font-size:12.5px;
+    color:var(--text-dim);
+    line-height:1.55;
+  }
+
+  .links{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+  }
+  .link-chip{
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    font-size:12px;
+    padding:5px 9px;
+    border-radius:6px;
+    border:1px solid var(--line);
+    color:var(--text-dim);
+    text-decoration:none;
+    background:var(--panel-2);
+  }
+  .link-chip:hover{border-color:var(--signal);color:var(--signal);}
+
+  .card-bottom{
+    margin-top:auto;
+    padding-top:10px;
+    border-top:1px solid var(--line-soft);
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  .watch-check{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    font-family:var(--font-mono);
+    font-size:11.5px;
+    color:var(--text-dim);
+    cursor:pointer;
+    user-select:none;
+  }
+  .watch-check input{accent-color:var(--ok);width:14px;height:14px;}
+
+  .progress-row{
+    flex:1;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .progress-row input[type=range]{
+    flex:1;
+    accent-color:var(--signal);
+    height:4px;
+  }
+  .pct{
+    font-family:var(--font-mono);
+    font-size:11.5px;
+    color:var(--text-faint);
+    min-width:32px;
+    text-align:right;
+  }
+
+  .empty{
+    text-align:center;
+    padding:60px 20px;
+    color:var(--text-faint);
+    font-family:var(--font-mono);
+    font-size:13px;
+  }
+
+  footer{
+    max-width:1100px;
+    margin:40px auto 0;
+    padding:20px 24px 0;
+    border-top:1px solid var(--line);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+  }
+  footer .fine{font-size:12px;color:var(--text-faint);}
+  .reset-btn{
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text-faint);
+    background:none;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:7px 12px;
+    cursor:pointer;
+  }
+  .reset-btn:hover{border-color:var(--concurrency);color:var(--concurrency);}
+
+  @media(max-width:640px){
+    .stats{grid-template-columns:repeat(2,1fr);}
+    h1{font-size:26px;}
+  }
+</style>
+</head>
+<body>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<header>
+  <div class="wrap">
+    <p class="eyebrow">Interview prep / video log</p>
+    <h1>LLD + HLD watch tracker</h1>
+    <p class="sub">Every topic from the 6 week plan, mapped to where to watch it. Check off what's watched, drag the slider for partial progress. Everything saves automatically.</p>
+    <div class="stats">
+      <div class="stat">
+        <div class="label">Watched</div>
+        <div class="value ok" id="stat-watched">0 / 0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Avg progress</div>
+        <div class="value signal" id="stat-avg">0%</div>
+      </div>
+      <div class="stat">
+        <div class="label">In progress</div>
+        <div class="value" id="stat-progress">0</div>
+      </div>
+      <div class="stat">
+        <div class="label">Not started</div>
+        <div class="value" id="stat-notstarted">0</div>
+      </div>
+    </div>
+    <div class="barwrap"><div class="barfill" id="overall-bar"></div></div>
+  </div>
+</header>
+
+<div class="controls">
+  <div class="wrap controls-row">
+    <input class="search" id="search" type="text" placeholder="Filter by topic, e.g. observer, rate limiter, concurrency...">
+    <div id="week-tabs" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
+    <label class="filter-only-unwatched">
+      <input type="checkbox" id="only-unwatched"> unwatched only
+    </label>
+  </div>
+</div>
+
+<main class="wrap" id="main"></main>
+
+<footer>
+  <span class="fine">Progress is stored per-user in this artifact and persists across sessions.</span>
+  <button class="reset-btn" id="reset-btn">Reset all progress</button>
+</footer>
+
+<script>
+const YT = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+
+const topics = [
+  // WEEK 1 — Patterns + SOLID
+  {id:'w1-strategy', week:1, cat:'pattern', title:'Strategy pattern', note:'Interchangeable algorithms: pricing strategies, payment methods, matching logic. Most-used pattern in ride-hailing and booking LLDs.', links:[['sudoCode',YT('sudoCode strategy design pattern java')],['Concept & Coding',YT('Concept and Coding strategy pattern LLD')]]},
+  {id:'w1-factory', week:1, cat:'pattern', title:'Factory / Abstract Factory', note:'Object creation decoupled from usage: vehicle types, notification channels, payment gateways.', links:[['sudoCode',YT('sudoCode factory pattern design')],['search',YT('abstract factory pattern java interview')]]},
+  {id:'w1-observer', week:1, cat:'pattern', title:'Observer pattern', note:'State change propagation. This is the pattern Round 4-style stock alert systems are built on; also ride status updates.', links:[['sudoCode',YT('sudoCode observer design pattern')],['search',YT('observer pattern real world example java')]]},
+  {id:'w1-state', week:1, cat:'pattern', title:'State pattern', note:'Explicit state machines: ride lifecycle, order lifecycle, elevator states.', links:[['search',YT('state design pattern java elevator example')]]},
+  {id:'w1-singleton', week:1, cat:'pattern', title:'Singleton (thread-safe)', note:'Shared resource managers: parking lot manager, connection pools. Know the double-checked-locking version, not just the naive one.', links:[['search',YT('thread safe singleton java double checked locking')]]},
+  {id:'w1-decorator', week:1, cat:'pattern', title:'Decorator pattern', note:'Dynamic behavior layering: surge pricing on base fare, toppings on a pizza order.', links:[['search',YT('decorator pattern java pizza example')]]},
+  {id:'w1-command', week:1, cat:'pattern', title:'Command pattern', note:'Encapsulating requests as objects: undo/redo, task queues, ride cancellation with compensation.', links:[['search',YT('command design pattern java interview')]]},
+  {id:'w1-chain', week:1, cat:'pattern', title:'Chain of Responsibility', note:'Sequential handler pipelines: approval flows, middleware, fare calculation steps.', links:[['search',YT('chain of responsibility pattern java example')]]},
+  {id:'w1-facade-proxy', week:1, cat:'pattern', title:'Facade, Adapter & Proxy', note:'Lower priority but know definitions cold: simplified interface over a subsystem, wrapping incompatible interfaces, controlling access to an object.', links:[['search',YT('facade adapter proxy pattern java difference')]]},
+  {id:'w1-solid', week:1, cat:'pattern', title:'SOLID principles applied', note:'Not recitation. SRP catching mixed responsibilities, OCP avoiding switch-statement edits, LSP catching bad hierarchies (Square/Rectangle), ISP, DIP with interfaces.', links:[['Tech Dummies',YT('Tech Dummies Narendra L SOLID principles')],['search',YT('SOLID principles java real examples interview')]]},
+
+  // WEEK 2 — Concurrency
+  {id:'w2-locks', week:2, cat:'concurrency', title:'synchronized vs ReentrantLock', note:'When to reach for the explicit lock: tryLock with timeout, interruptible locks.', links:[['CppNuts',YT('CppNuts synchronized vs reentrant lock java')],['search',YT('java synchronized vs reentrantlock interview')]]},
+  {id:'w2-concurrent-collections', week:2, cat:'concurrency', title:'ConcurrentHashMap & CopyOnWriteArrayList', note:'Know why each is safe (segment locking / snapshot-on-write) so you can defend the choice, not just name it.', links:[['search',YT('ConcurrentHashMap internal working java')]]},
+  {id:'w2-atomics', week:2, cat:'concurrency', title:'Atomic types & compare-and-swap', note:'AtomicInteger, AtomicReference. Use for counters like available parking spots instead of a lock.', links:[['search',YT('java atomic integer compare and swap explained')]]},
+  {id:'w2-threadpools', week:2, cat:'concurrency', title:'Thread pools / ExecutorService', note:'For anything spawning work: notification dispatch, matching drivers to riders.', links:[['search',YT('java ExecutorService thread pool tutorial interview')]]},
+  {id:'w2-producer-consumer', week:2, cat:'concurrency', title:'Producer-consumer with BlockingQueue', note:'The shape of a huge fraction of LLD concurrency questions: ride request queue, order queue.', links:[['search',YT('producer consumer blockingqueue java example')]]},
+  {id:'w2-race-condition-walkthrough', week:2, cat:'concurrency', title:'Race condition walkthrough: two riders, one driver', note:'Practice narrating this exact scenario: naive synchronized fix, then compare-and-swap on driver status, then the note about distributed locks at scale.', links:[['search',YT('race condition driver assignment system design')]]},
+
+  // WEEK 3 — LLD problems, tier 1
+  {id:'w3-ridehailing', week:3, cat:'lld', title:'Ride-hailing system (Uber/Ola) — LLD', note:'Tier 1. Open with a scope statement, use Strategy for pricing, apply the CAS driver-assignment pattern from week 2.', links:[['sudoCode',YT('sudoCode uber low level design')],['ByteMonk',YT('ByteMonk uber system design LLD')]]},
+  {id:'w3-parkinglot', week:3, cat:'lld', title:'Parking lot — LLD', note:'Tier 1. Redo with explicit pattern naming: Strategy for pricing, Factory for vehicle types.', links:[['Concept & Coding',YT('Concept and Coding parking lot low level design')]]},
+  {id:'w3-fooddelivery', week:3, cat:'lld', title:'Food delivery (Swiggy/Zomato) — LLD', note:'Tier 1. Restaurant, order, delivery-partner assignment. Same shape as ride-hailing.', links:[['search',YT('food delivery system low level design interview')]]},
+  {id:'w3-splitwise', week:3, cat:'lld', title:'Splitwise / expense sharing — LLD', note:'Tier 1. Graph-based debt simplification, tests algorithmic + OOP together.', links:[['search',YT('splitwise low level design interview')]]},
+  {id:'w3-ratelimiter', week:3, cat:'lld', title:'Rate limiter — LLD', note:'Tier 1. Token bucket / sliding window. Small scope, good for a 20-minute screening round.', links:[['search',YT('rate limiter design token bucket sliding window')]]},
+
+  // WEEK 3 — tier 2
+  {id:'w3-elevator', week:3, cat:'lld', title:'Elevator system — LLD', note:'Tier 2. State-machine heavy, good State pattern practice.', links:[['search',YT('elevator system low level design interview')]]},
+  {id:'w3-movieticket', week:3, cat:'lld', title:'Movie ticket booking (BookMyShow) — LLD', note:'Tier 2. Concurrency on seat locking, same CAS pattern as week 2.', links:[['search',YT('movie ticket booking system low level design')]]},
+  {id:'w3-lru', week:3, cat:'lld', title:'LRU cache', note:'Tier 2. Make the implementation automatic if it isn\u2019t already.', links:[['search',YT('LRU cache design and implementation interview')]]},
+  {id:'w3-chess', week:3, cat:'lld', title:'Chess game — LLD', note:'Tier 2. Class hierarchy and move validation, tests LSP understanding directly.', links:[['search',YT('chess game low level design java')]]},
+  {id:'w3-notification', week:3, cat:'lld', title:'Notification system — LLD', note:'Tier 2. Observer pattern is the entire point of this one.', links:[['search',YT('notification system low level design observer pattern')]]},
+
+  // WEEK 3 — tier 3 (grouped)
+  {id:'w3-tier3', week:3, cat:'lld', title:'Tier 3 sweep: vending machine, ATM, library, car rental, tic-tac-toe', note:'Lower frequency. Skim the approach for each, don\u2019t full-build unless time allows.', links:[['search',YT('vending machine low level design interview')],['search',YT('ATM machine low level design interview')],['search',YT('library management system low level design')]]},
+
+  // WEEK 4 — HLD fundamentals
+  {id:'w4-alert-pattern', week:4, cat:'hld', title:'Alert-on-threshold pattern (sorted index + fan-out)', note:'The exact gap from the stock-alert round. Index subscriptions by symbol/threshold into a sorted set, binary-search on each tick, push triggers to a queue instead of calling subscribers synchronously.', links:[['Gaurav Sen',YT('Gaurav Sen stock price alert system design')],['Hello Interview',YT('Hello Interview real time alerting system design')]]},
+  {id:'w4-rolling-window', week:4, cat:'hld', title:'Rolling time windows: sliding aggregation vs bounded validity', note:'Sliding window average via ring buffer / time-bucketed counters, vs subscription expiry via a min-heap swept by a background job.', links:[['search',YT('sliding window rate limiter system design')],['search',YT('time bucketed counters system design')]]},
+  {id:'w4-nfr', week:4, cat:'hld', title:'Non-functional requirements: latency, throughput, consistency, storage', note:'Practice stating all four unprompted with one sentence each, before drawing any boxes.', links:[['ByteByteGo',YT('ByteByteGo non functional requirements system design')]]},
+  {id:'w4-loadbalancing', week:4, cat:'hld', title:'Load balancing: L4 vs L7, consistent hashing', note:'Know when consistent hashing matters: sticky routing to a stateful service like a WebSocket connection.', links:[['ByteByteGo',YT('ByteByteGo load balancer consistent hashing')]]},
+  {id:'w4-caching', week:4, cat:'hld', title:'Caching strategies & eviction', note:'Cache-aside vs write-through vs write-behind. LRU as default, know when to defend LFU instead.', links:[['ByteByteGo',YT('ByteByteGo caching strategies explained')]]},
+  {id:'w4-db-sharding', week:4, cat:'hld', title:'SQL vs NoSQL, sharding & replication', note:'Hash-based vs range-based sharding, the hot-shard problem with sequential IDs, leader-follower replication lag.', links:[['Hussein Nasser',YT('Hussein Nasser database sharding replication')]]},
+  {id:'w4-cap', week:4, cat:'hld', title:'CAP theorem applied', note:'Not the triangle diagram: "under a partition, do we serve stale data or refuse to serve" applied to your specific system.', links:[['Gaurav Sen',YT('Gaurav Sen CAP theorem explained')]]},
+  {id:'w4-mq-cdn', week:4, cat:'hld', title:'Message queues & CDN', note:'When a queue is worth it (decoupling, buffering bursts, fan-out) vs overkill. CDN for static/edge delivery.', links:[['search',YT('when to use message queue system design kafka')]]},
+
+  // WEEK 5 — HLD problems, tier 1
+  {id:'w5-stockalert', week:5, cat:'hld', title:'Stock price alert system — HLD', note:'Tier 1. Redo the exact round-4-style problem with the sorted-index + fan-out-via-queue pattern from week 4.', links:[['Hello Interview',YT('Hello Interview stock alert system design')],['search',YT('real time price alert system design interview')]]},
+  {id:'w5-ratelimiter-scale', week:5, cat:'hld', title:'Rate limiter at scale — HLD', note:'Tier 1. Distributed token bucket, Redis-backed, clock skew considerations.', links:[['ByteByteGo',YT('ByteByteGo distributed rate limiter design')]]},
+  {id:'w5-uber-hld', week:5, cat:'hld', title:'Ride-hailing at scale (Uber) — HLD', note:'Tier 1. Geospatial indexing with geohash/quadtree for nearest-driver matching. Natural HLD counterpart to the LLD you already did.', links:[['Gaurav Sen',YT('Gaurav Sen uber system design geohash')],['Tech Dummies',YT('Tech Dummies Narendra L uber high level design')]]},
+  {id:'w5-notif-scale', week:5, cat:'hld', title:'Notification/alerting system at scale — HLD', note:'Tier 1. Push, SMS, email fan-out with provider fallback.', links:[['search',YT('notification system design at scale interview')]]},
+  {id:'w5-urlshortener', week:5, cat:'hld', title:'URL shortener — HLD', note:'Tier 1. Smallest scope, good for a 20-minute HLD screen. Base62 ID generation, read-heavy caching.', links:[['Gaurav Sen',YT('Gaurav Sen URL shortener system design')]]},
+
+  // WEEK 5 — tier 2
+  {id:'w5-chat', week:5, cat:'hld', title:'Chat system (WhatsApp/Slack) — HLD', note:'Tier 2. WebSocket connection management, message ordering, delivery receipts, offline queuing.', links:[['ByteByteGo',YT('ByteByteGo whatsapp system design')]]},
+  {id:'w5-newsfeed', week:5, cat:'hld', title:'News feed (Twitter/Instagram) — HLD', note:'Tier 2. Push vs pull vs hybrid fan-out, comes up constantly.', links:[['ByteByteGo',YT('ByteByteGo news feed system design fan out')]]},
+  {id:'w5-webcrawler', week:5, cat:'hld', title:'Web crawler — HLD', note:'Tier 2. Politeness/rate-limiting per domain, dedup via bloom filter, BFS frontier management.', links:[['search',YT('web crawler system design interview')]]},
+  {id:'w5-payments', week:5, cat:'hld', title:'Payment system — HLD', note:'Tier 2. Idempotency keys, saga pattern over 2PC, reconciliation.', links:[['Hussein Nasser',YT('Hussein Nasser payment system design idempotency')]]},
+
+  // WEEK 5 — tier 3 (grouped)
+  {id:'w5-tier3', week:5, cat:'hld', title:'Tier 3 sweep: search autocomplete, video streaming, distributed cache', note:'Skim these for exposure. YouTube/Netflix streaming, typeahead search, Redis internals.', links:[['search',YT('search autocomplete system design interview')],['search',YT('youtube video streaming system design')]]},
+
+  // WEEK 6 — Mock interviews
+  {id:'w6-mock-lld', week:6, cat:'mock', title:'Watch a full mock LLD interview', note:'Watch someone else run the scope-statement opener and pattern-naming habit end to end before you do your own mocks.', links:[['Exponent',YT('Exponent mock low level design interview')]]},
+  {id:'w6-mock-hld', week:6, cat:'mock', title:'Watch a full mock HLD interview', note:'Focus on how they state NFRs unprompted and close with a trade-offs summary.', links:[['Exponent',YT('Exponent mock system design interview')],['Hello Interview',YT('Hello Interview mock system design interview')]]},
+  {id:'w6-redo-both', week:6, cat:'mock', title:'Cold redo: ride-hailing LLD + stock-alert HLD, timed', note:'The highest-value rep in the whole plan. 45 minutes each, no notes, then compare against your week 2 / week 4 notes.', links:[['search',YT('uber low level design mock interview timed')]]},
+];
+
+const weekLabels = {1:'Patterns + SOLID',2:'Concurrency',3:'LLD problems',4:'HLD fundamentals',5:'HLD problems',6:'Mock interviews'};
+const catLabels = {pattern:'pattern',concurrency:'concurrency',lld:'lld',hld:'hld',mock:'mock'};
+
+let state = {};
+let currentWeek = 'all';
+let saveTimer = null;
+
+async function loadState(){
+  try{
+    const res = await window.storage.get('watch-progress');
+    if(res && res.value){ state = JSON.parse(res.value); }
+  }catch(e){ state = {}; }
+  render();
+}
+
+function scheduleSave(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async ()=>{
+    try{ await window.storage.set('watch-progress', JSON.stringify(state)); }catch(e){}
+  }, 250);
+}
+
+function getItemState(id){
+  if(!state[id]) state[id] = {watched:false, pct:0};
+  return state[id];
+}
+
+function buildTabs(){
+  const container = document.getElementById('week-tabs');
+  const weeks = ['all',1,2,3,4,5,6];
+  container.innerHTML = '';
+  weeks.forEach(w=>{
+    const btn = document.createElement('button');
+    btn.className = 'tab' + (currentWeek === w ? ' active' : '');
+    btn.textContent = w === 'all' ? 'all' : 'week ' + w;
+    btn.onclick = () => { currentWeek = w; buildTabs(); render(); };
+    container.appendChild(btn);
+  });
+}
+
+function render(){
+  const searchVal = document.getElementById('search').value.trim().toLowerCase();
+  const onlyUnwatched = document.getElementById('only-unwatched').checked;
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+
+  let filtered = topics.filter(t=>{
+    if(currentWeek !== 'all' && t.week !== currentWeek) return false;
+    if(searchVal && !(t.title.toLowerCase().includes(searchVal) || t.note.toLowerCase().includes(searchVal))) return false;
+    if(onlyUnwatched && getItemState(t.id).watched) return false;
+    return true;
+  });
+
+  if(filtered.length === 0){
+    main.innerHTML = '<div class="empty">Nothing matches. Try clearing the filter.</div>';
+    updateStats();
+    return;
+  }
+
+  const weeksPresent = [...new Set(filtered.map(t=>t.week))].sort((a,b)=>a-b);
+
+  weeksPresent.forEach(w=>{
+    const itemsInWeek = filtered.filter(t=>t.week === w);
+    const heading = document.createElement('div');
+    heading.className = 'week-heading';
+    heading.innerHTML = '<h2>Week ' + w + '</h2><span class="wsub">' + weekLabels[w] + '</span><span class="wcount">' + itemsInWeek.length + ' items</span>';
+    main.appendChild(heading);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+
+    itemsInWeek.forEach(t=>{
+      const s = getItemState(t.id);
+      const card = document.createElement('div');
+      card.className = 'card' + (s.watched ? ' watched' : '');
+
+      const linksHtml = t.links.map(l => '<a class="link-chip" target="_blank" rel="noopener" href="' + l[1] + '">' + l[0] + '</a>').join('');
+
+      card.innerHTML =
+        '<div class="card-top">' +
+          '<div class="title">' + t.title + '</div>' +
+          '<span class="badge ' + t.cat + '">' + catLabels[t.cat] + '</span>' +
+        '</div>' +
+        '<div class="note">' + t.note + '</div>' +
+        '<div class="links">' + linksHtml + '</div>' +
+        '<div class="card-bottom">' +
+          '<label class="watch-check"><input type="checkbox" class="chk" ' + (s.watched ? 'checked' : '') + '> watched</label>' +
+          '<div class="progress-row">' +
+            '<input type="range" class="rng" min="0" max="100" step="5" value="' + s.pct + '">' +
+            '<span class="pct">' + s.pct + '%</span>' +
+          '</div>' +
+        '</div>';
+
+      const chk = card.querySelector('.chk');
+      const rng = card.querySelector('.rng');
+      const pctLabel = card.querySelector('.pct');
+
+      chk.addEventListener('change', ()=>{
+        s.watched = chk.checked;
+        if(s.watched){ s.pct = 100; rng.value = 100; pctLabel.textContent = '100%'; card.classList.add('watched'); }
+        else{ card.classList.remove('watched'); }
+        scheduleSave();
+        updateStats();
+      });
+
+      rng.addEventListener('input', ()=>{
+        s.pct = parseInt(rng.value, 10);
+        pctLabel.textContent = s.pct + '%';
+        if(s.pct === 100 && !s.watched){ s.watched = true; chk.checked = true; card.classList.add('watched'); }
+        if(s.pct < 100 && s.watched){ s.watched = false; chk.checked = false; card.classList.remove('watched'); }
+        scheduleSave();
+        updateStats();
+      });
+
+      grid.appendChild(card);
+    });
+
+    main.appendChild(grid);
+  });
+
+  updateStats();
+}
+
+function updateStats(){
+  const total = topics.length;
+  let watched = 0, sumPct = 0, inProgress = 0, notStarted = 0;
+  topics.forEach(t=>{
+    const s = getItemState(t.id);
+    sumPct += s.pct;
+    if(s.watched) watched++;
+    else if(s.pct > 0) inProgress++;
+    else notStarted++;
+  });
+  document.getElementById('stat-watched').textContent = watched + ' / ' + total;
+  document.getElementById('stat-avg').textContent = Math.round(sumPct / total) + '%';
+  document.getElementById('stat-progress').textContent = inProgress;
+  document.getElementById('stat-notstarted').textContent = notStarted;
+  document.getElementById('overall-bar').style.width = Math.round(sumPct / total) + '%';
+}
+
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('only-unwatched').addEventListener('change', render);
+document.getElementById('reset-btn').addEventListener('click', async ()=>{
+  if(!confirm('Reset all watch progress? This cannot be undone.')) return;
+  state = {};
+  try{ await window.storage.set('watch-progress', JSON.stringify(state)); }catch(e){}
+  render();
+});
+
+buildTabs();
+loadState();
+</script>
+
+</body>
+</html>
